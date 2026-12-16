@@ -35,6 +35,43 @@ async function readGeminiCookies() {
   return { psid, psidts };
 }
 
+/** Read the Cookie header for the requested Gemini account path.
+ * Keep all names, empty values and same-name cookies at different paths.
+ * Chrome supplies longest-path / earliest-creation order, as in a Cookie header.
+ * The caller must choose the correct browser cookie store for a manual import.
+ */
+async function readAllGeminiCookies({ authuser = 0, storeId } = {}) {
+  if (!Number.isInteger(authuser) || authuser < 0 || authuser > 9) throw new Error("Invalid authuser");
+  try {
+    const path = authuser ? `/u/${authuser}/app` : "/app";
+    const query = { url: `${GEMINI_URL}${path}` };
+    if (storeId !== undefined) query.storeId = storeId;
+    const cookies = await chrome.cookies.getAll(query);
+    return cookies
+      // Partitioned cookies require a top-level partition context. Do not mix them
+      // into an unpartitioned server Cookie header.
+      .filter((c) => !c.partitionKey && c.name && c.value != null)
+      .map((c) => `${c.name}=${c.value}`)
+      .join("; ");
+  } catch (e) {
+    console.warn("[cookies] Cookie read failed:", e);
+    return "";
+  }
+}
+
+/** Read from the Gemini tab in this window's browser cookie store. */
+async function readImportCookies(authuser = 0) {
+  const tabs = await chrome.tabs.query({ currentWindow: true, url: "*://gemini.google.com/*" });
+  const tab = tabs.find((item) => item.active) || tabs[0];
+  if (!tab) throw new Error("Open a Gemini tab in this browser window first.");
+  const stores = await chrome.cookies.getAllCookieStores();
+  const store = stores.find((item) => item.tabIds.includes(tab.id));
+  if (!store) throw new Error("Cannot determine the Gemini tab's cookie store.");
+  const cookie = await readAllGeminiCookies({ authuser, storeId: store.id });
+  if (!cookie) throw new Error("No cookies readable for this Gemini account path.");
+  return cookie;
+}
+
 /**
  * 把 cookie 值打码用于展示（只留前后几位）。
  */
@@ -71,4 +108,4 @@ function isSameAccount(psidA, psidB, prefixLen = 24) {
   return psidA.slice(0, prefixLen) === psidB.slice(0, prefixLen);
 }
 
-export { readGeminiCookies, getCookie, maskCookie, isSameAccount, GEMINI_URL, COOKIE_PSID, COOKIE_PSIDTS };
+export { readGeminiCookies, readAllGeminiCookies, readImportCookies, getCookie, maskCookie, isSameAccount, GEMINI_URL, COOKIE_PSID, COOKIE_PSIDTS };

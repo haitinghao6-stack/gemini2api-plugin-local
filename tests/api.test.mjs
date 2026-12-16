@@ -1,7 +1,7 @@
 // api.js：提交 cookie 的两个接口必须带 X-Gemini2API-Keepalive（gemini2api ≥ 1.6.44 据此标「浏览器保活」）
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { submitCookies, KEEPALIVE_HEADER, keepaliveHeaderValue } from "../api.js";
+import { fetchStatus, submitCookies, KEEPALIVE_HEADER, keepaliveHeaderValue } from "../api.js";
 
 const BASE = "http://relay.test:5918/";
 
@@ -88,6 +88,14 @@ test("提交失败照常返回 { ok: false, error }，不抛异常", async (t) =
   const r = await submitCookies({ baseUrl: BASE, apiKey: "sk-x" }, "acc0", "P", "T");
   assert.equal(r.ok, false);
   assert.match(r.error, /^errPutFail\|503\|/);
+});
+
+test("Go Cookie 列表缺少 items 时报告格式错误，不误报账号不存在", async (t) => {
+  stubChrome(t);
+  stubFetch(t, () => ({ status: 200, body: { accounts: [] } }));
+  const r = await fetchStatus({ baseUrl: BASE });
+  assert.equal(r.ok, false);
+  assert.equal(r.error, "errGoListFormat");
 });
 
 test("导出的常量 / 值格式", () => {

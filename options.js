@@ -14,6 +14,7 @@ function msg(text, ok) {
 async function load() {
   const d = await getConfig();
   for (const f of fields) $(f).value = d[f];
+  $("reenableDisabledGo").checked = Boolean(d.reenableDisabledGo);
 }
 
 async function ensureHostPermission(baseUrl) {
@@ -37,6 +38,7 @@ async function save() {
     apiKey: $("apiKey").value.trim(),
     intervalSeconds: Math.max(30, parseInt($("intervalSeconds").value, 10) || 60),
     cooldownSeconds: Math.max(30, parseInt($("cooldownSeconds").value, 10) || 120),
+    reenableDisabledGo: $("reenableDisabledGo").checked,
   };
   if (!cfg.baseUrl) { msg(t("msgFillBaseUrl"), false); return; }
 

@@ -24,13 +24,52 @@
     "message": "account-0"
   },
   "accountIdTitle": {
-    "message": "Relay account ID bound to this browser profile"
+    "message": "Go relay: cookie label; legacy relay: account ID"
+  },
+  "accountLabelDisplay": {
+    "message": "Label"
+  },
+  "errGoListFormat": {
+    "message": "Incompatible relay Cookie list: missing items array"
+  },
+  "errGoTargetMissing": {
+    "message": "No relay account has label $1. Check the binding.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoUpdateUnsupported": {
+    "message": "Relay does not support in-place Cookie updates. Deploy the matching Go build."
+  },
+  "errGoCheckFailed": {
+    "message": "Cookie was updated, but validation failed. Check the relay."
+  },
+  "goBindingMissing": {
+    "message": "Label $1 not found. Current relay labels: $2",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    }
+  },
+  "duplicateAccountLabel": {
+    "message": "Label $1 matches multiple accounts. Make labels unique in the relay first.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
   },
   "saveAccountIdBtn": {
     "message": "Bind"
   },
   "bindHint": {
-    "message": "Multi-account: set one account ID per browser profile. Leave empty to auto-match by PSID."
+    "message": "Go relay: enter the Cookie pool label (for example account-0). Legacy relay: enter the account ID. Bind one account per browser profile."
   },
   "pollNow": {
     "message": "Check now"
@@ -610,5 +649,110 @@
   },
   "placeholderApiKey": {
     "message": "sk-..."
+  },
+  "errGoReplacementUnknown": {
+    "message": "Creation result is uncertain. Repeated creation is paused. Check the relay, keep one account with this label, then bind again."
+  },
+  "errGoReplacementVerify": {
+    "message": "Replacement is incomplete (new record $1): list or label verification failed. Progress was saved.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoCandidateInvalid": {
+    "message": "New Cookie did not pass the Go session check. The original account was not deleted. Check Gemini login or relay connectivity."
+  },
+  "errGoInPlaceInvalid": {
+    "message": "New Cookie was saved to the existing account but failed the Go session check; the extension cannot restore the previous Cookie. Check Gemini login or relay connectivity."
+  },
+  "loginAlertMissingTitle": {
+    "message": "No local Gemini login Cookie found"
+  },
+  "loginAlertRejectedTitle": {
+    "message": "Gemini may have signed you out"
+  },
+  "loginAlertAction": {
+    "message": "Confirm you are signed in to Gemini in this browser, then click Force refresh and submit."
+  },
+  "loginAlertOpenGemini": {
+    "message": "Open Gemini"
+  },
+  "labelReenableDisabledGo": {
+    "message": "Go: restore a disabled bound account after Cookie validation succeeds"
+  },
+  "errGoMissingSapisid": {
+    "message": "Required browser Cookie SAPISID is missing. No new account was created."
+  },
+  "importTitle": {
+    "message": "Import cookies as a new Go account"
+  },
+  "importHint": {
+    "message": "Adds a new account. A non-empty, unique label is required. Duplicate labels block import and never overwrite cookies. To update an existing account, bind its label and use Force refresh and submit. Read browser cookies or paste a complete Cookie header value / JSON; account index is 0–9. Saved does not mean login verified."
+  },
+  "importLabel": {
+    "message": "Label (required, unique)"
+  },
+  "importNote": {
+    "message": "Note (optional)"
+  },
+  "importAuthuser": {
+    "message": "Account index (0–9)"
+  },
+  "importCookie": {
+    "message": "Complete cookies (credentials; do not share)"
+  },
+  "importCollect": {
+    "message": "Read browser cookies"
+  },
+  "importSubmit": {
+    "message": "Import as new account"
+  },
+  "importReset": {
+    "message": "Resolve an uncertain import"
+  },
+  "importResetConfirm": {
+    "message": "First check the Go panel for the last import (label, account index and ID). Clearing this lock does not retry or delete anything. If the prior import succeeded, submitting again will create another account. Have you checked the result?"
+  },
+  "importResetDone": {
+    "message": "Import lock cleared. No request was retried."
+  },
+  "importInvalid": {
+    "message": "Enter non-empty cookies and an integer account index from 0 to 9."
+  },
+  "importUncertain": {
+    "message": "Import result is uncertain, or an earlier import is unresolved. No automatic retry. Check the Go panel before resolving the import lock; a new account may already exist."
+  },
+  "importGoOnly": {
+    "message": "This feature requires the Go Cookie API."
+  },
+  "importProbeFail": {
+    "message": "Cannot read the Go account list. No import was sent."
+  },
+  "importRejected": {
+    "message": "Import rejected (HTTP $1). Check cookies and permissions before trying again.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importSuccess": {
+    "message": "Saved as new account #$1. Login has not been checked; existing accounts and binding were kept.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importCollected": {
+    "message": "Browser cookies read for this account path. Review before importing. Partitioned cookies are excluded; paste a captured Cookie header value if exact request parity is required."
+  },
+  "importLabelRequired": {
+    "message": "Enter an account label; whitespace alone is not allowed."
+  },
+  "importLabelDuplicate": {
+    "message": "Label already exists. Import blocked; existing cookies were not overwritten. Choose another label or bind the existing account and use Force refresh and submit."
   }
 }

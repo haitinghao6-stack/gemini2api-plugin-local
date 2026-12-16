@@ -1,8 +1,8 @@
 // background.js —— service worker：
 //   1) 救火：定时轮询中转站，账号过期 / 会话失效时刷新本地浏览器并提交新 cookie；
 //   2) 主动同步：浏览器自己轮换了 PSIDTS 时，把新值及时推给中转站（只读 cookie，不刷新标签页）。
-import { getConfig, fetchStatus, submitCookies, checkAccount } from "./api.js";
-import { readGeminiCookies, isSameAccount } from "./cookies.js";
+import { getConfig, fetchStatus, submitCookies, checkAccount, getGoReplacement, importGoAccount, clearGoImport } from "./api.js";
+import { readGeminiCookies, readAllGeminiCookies, isSameAccount } from "./cookies.js";
 import { t, formatLogTime, accountStatusText } from "./i18n.js";
 import {
   needsRefresh,
@@ -27,6 +27,7 @@ const SYNC_STATE_KEY = "syncState";
 // 上一条「同步跳过 / 失败」提示：同一原因不重复写日志。推送成功、或中转站已与浏览器一致（原因已不在）
 // 时清掉，清空日志时也清掉——同样的原因以后再出现能重新写进日志
 const SYNC_NOTICE_KEY = "syncLastNotice";
+const LOGIN_ALERT_KEY = "geminiLoginAlert";
 const MAX_LOG = 200;
 let _pollRunning = false;
 
@@ -73,10 +74,12 @@ async function getSyncState() {
   return map;
 }
 /** 记一次推送尝试；成功时（hash 非空）同时记指纹与成功时间 */
-async function recordPush(accountId, at, hash) {
+async function recordPush(accountId, at, hash, currentId = "") {
   const map = await getSyncState();
   const prev = map[accountId] || {};
-  map[accountId] = hash ? { ...prev, hash, pushedAt: at, triedAt: at } : { ...prev, triedAt: at };
+  map[accountId] = hash
+    ? { ...prev, hash, pushedAt: at, triedAt: at, ...(currentId ? { currentId } : {}) }
+    : { ...prev, triedAt: at };
   await chrome.storage.local.set({ [SYNC_STATE_KEY]: map });
 }
 
@@ -90,6 +93,17 @@ async function logNotice(msg, level) {
 async function clearNotice() {
   const { [SYNC_NOTICE_KEY]: lastNotice } = await chrome.storage.local.get(SYNC_NOTICE_KEY);
   if (lastNotice !== undefined) await chrome.storage.local.remove(SYNC_NOTICE_KEY);
+}
+
+async function setLoginAlert(kind) {
+  const { [LOGIN_ALERT_KEY]: current } = await chrome.storage.local.get(LOGIN_ALERT_KEY);
+  if (current?.kind !== kind) await chrome.storage.local.set({ [LOGIN_ALERT_KEY]: { kind, at: Date.now() } });
+  await chrome.action.setBadgeText({ text: "!" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#d93025" });
+}
+async function clearLoginAlert() {
+  await chrome.storage.local.remove(LOGIN_ALERT_KEY);
+  await chrome.action.setBadgeText({ text: "" });
 }
 
 function waitTabComplete(tabId, timeoutMs = 60000) {
@@ -135,8 +149,9 @@ async function refreshGeminiTab() {
   return { ok: true, tabId: tab.id };
 }
 
-async function handleExpiredAccount(cfg, account, localPsid, localPsidts) {
+async function handleExpiredAccount(cfg, account, localPsid, localPsidts, backend = "legacy") {
   const accountId = account.id;
+  const accountLabel = account.label || cfg.accountLabel || "";
   if (await inCooldown(accountId, cfg.cooldownSeconds)) {
     await log(t("logAccountCooldown", accountId), "info");
     return;
@@ -146,13 +161,19 @@ async function handleExpiredAccount(cfg, account, localPsid, localPsidts) {
   await log(t(sessionInvalid ? "logAccountSessionInvalidSubmit" : "logAccountExpiredSubmit", accountId), "warn");
 
   const now = Date.now();
-  const sub = await submitCookies(cfg, accountId, localPsid, localPsidts);
+  // Go 版提交完整 Cookie，检测新记录后替换旧记录。
+  const fullCookie = backend === "go" ? await readAllGeminiCookies({ authuser: account.authuser || 0 }) : "";
+  const sub = await submitCookies(cfg, accountId, localPsid, localPsidts, fullCookie, backend, accountLabel);
   // 救火提交也记进同步状态：随后的兜底补推 / cookie 同步看到同一指纹就不会再推一遍
-  await recordPush(accountId, now, sub.ok ? await cookieFingerprint(localPsid, localPsidts) : null);
+  const stateKey = backend === "go" ? `label:${accountLabel}` : accountId;
+  const hash = backend === "go" ? await cookieFingerprint(fullCookie, "") : await cookieFingerprint(localPsid, localPsidts);
+  await recordPush(stateKey, now, sub.ok ? (sub.cookieHash || hash) : null,
+    backend === "go" ? sub.accountId : "");
   if (sub.ok) {
-    await setCooldown(accountId);
+    if (backend === "go") await clearLoginAlert();
+    await setCooldown(sub.accountId || accountId);
     await log(t("logCookieSubmitted", accountId, sub.via), "success");
-    const chk = await checkAccount(cfg, accountId);
+    const chk = await checkAccount(cfg, sub.accountId || accountId, backend);
     if (chk.ok) {
       if (chk.status === "active") {
         await log(t("logCheckAfterSubmitActive", accountId), "success");
@@ -164,8 +185,10 @@ async function handleExpiredAccount(cfg, account, localPsid, localPsidts) {
       await log(t("logCheckAfterSubmitFail", accountId, chk.error), "warn");
     }
   } else {
+    if (backend === "go" && sub.loginExpired) await setLoginAlert("rejected");
     await log(t("logSubmitFail", accountId, sub.error), "error");
   }
+  return sub;
 }
 
 function syncSkipMessage(pick, psid) {
@@ -226,6 +249,64 @@ async function syncFromStatus(cfg, accounts, trigger) {
   }
 }
 
+/** Go 模式仅恢复已开始的替换；正常账号不根据 Cookie 变化发起替换。 */
+async function syncFromGo(cfg, accounts, trigger) {
+  const pending = cfg.accountLabel ? await getGoReplacement(cfg) : null;
+  if (!pending) return;
+  const { psid, psidts } = await readGeminiCookies();
+  const fullCookie = await readAllGeminiCookies({ authuser: pending.authuser || 0 });
+  if (!psid || !psidts || !fullCookie) {
+    await logNotice(t("logSyncNoLocalCookie"), "info");
+    return;
+  }
+  // 已有事务按日志中的标签与 ID 恢复。
+  let target = cfg.accountLabel ? accounts.find((a) => a.label === cfg.accountLabel) : null;
+  if (!target && !cfg.accountLabel && cfg.accountId) {
+    target = accounts.find((a) => String(a.id) === String(cfg.accountId));
+  }
+  if (!target && !cfg.accountLabel && !cfg.accountId && accounts.length === 1) target = accounts[0];
+  if (!target && cfg.accountId && !cfg.accountLabel) {
+    await logNotice(t("logSyncBoundMissing", cfg.accountId), "warn");
+    return;
+  }
+  if (!target && !pending) {
+    if (cfg.accountLabel) await logNotice(t("errGoTargetMissing", cfg.accountLabel), "warn");
+    return;
+  }
+  if (!pending && cfg.accountLabel && accounts.filter((a) => a.label === cfg.accountLabel).length > 1) {
+    await logNotice(t("duplicateAccountLabel", cfg.accountLabel), "error");
+    return;
+  }
+  if (!pending && target?.status === "disabled") return;
+  if (target?.label && target.label !== cfg.accountLabel) {
+    await chrome.storage.local.set({ accountLabel: target.label });
+    cfg.accountLabel = target.label;
+  }
+  const oldId = pending?.oldId || String(target.id);
+  const label = pending?.label || target.label;
+  const hash = await cookieFingerprint(fullCookie, "");
+  const stateKey = `label:${label}`;
+  const prev = (await getSyncState())[stateKey] || {};
+  if (!pending && hash === prev.hash && prev.currentId === oldId) {
+    await clearNotice();
+    return;
+  }
+  const now = Date.now();
+  if (!shouldPush({ lastHash: !pending && prev.currentId === oldId ? prev.hash : "", newHash: hash,
+    lastAt: prev.triedAt, now, minIntervalMs: SYNC_MIN_INTERVAL_MS })) return;
+
+  const sub = await submitCookies({ ...cfg, accountLabel: label }, oldId, psid, psidts, fullCookie, "go", label);
+  await recordPush(stateKey, now, sub.ok ? (sub.cookieHash || hash) : null, sub.accountId);
+  if (sub.ok) {
+    await clearLoginAlert();
+    await clearNotice();
+    await log(t("logSyncPushed", label, sub.via, t(trigger === "cookie" ? "syncTriggerCookie" : "syncTriggerPoll")), "success");
+  } else {
+    if (sub.loginExpired) await setLoginAlert("rejected");
+    await logNotice(t("logSyncPushFail", label, sub.error), "error");
+  }
+}
+
 async function _syncOnceInner(trigger) {
   const cfg = await getConfig();
   if (!cfg.baseUrl) return; // 未配置中转站：定时轮询那边会提示
@@ -234,7 +315,9 @@ async function _syncOnceInner(trigger) {
     await logNotice(t("logSyncStatusFail", st.error), "warn");
     return;
   }
-  await syncFromStatus(cfg, st.accounts, trigger);
+
+  // Go 版 Cookie 变化不触发替换或恢复；恢复只由轮询负责。
+  if (st.backend !== "go") await syncFromStatus(cfg, st.accounts, trigger);
 }
 
 /** 一次主动同步（cookie 变化防抖到点后调用） */
@@ -270,7 +353,7 @@ async function pollOnce() {
 }
 
 /** 救火：刷新本地 Gemini 标签页，读新 cookie，提交给要救的账号 */
-async function rescueAccounts(cfg, rescue) {
+async function rescueAccounts(cfg, rescue, backend = "legacy") {
   // 刷新会打断用户正在用的 Gemini 页面，刷新前先确认这一轮真有账号要提交：
   // - 未绑定账号 ID 时只提交给 PSID 对得上的账号。PSID 只在重新登录时才变，刷新改变不了它，
   //   所以本地 PSID 与要救的账号都对不上（例如那是别的浏览器负责的账号）就不刷新；
@@ -278,7 +361,7 @@ async function rescueAccounts(cfg, rescue) {
   // - 冷却期内的账号本来就不会提交，全都在冷却就不刷新（部分在冷却时，由 handleExpiredAccount 逐个记）。
   const { psid: currentPsid } = await readGeminiCookies();
   let due = rescue;
-  if (!cfg.accountId && currentPsid) {
+  if (!(backend === "go" ? (cfg.accountLabel || cfg.accountId) : cfg.accountId) && currentPsid) {
     due = rescue.filter((a) => isSameAccount(currentPsid, a.psid));
     if (!due.length) {
       await log(t("logNoAccountIdNoMatch", currentPsid.slice(0, 10)), "warn");
@@ -299,16 +382,17 @@ async function rescueAccounts(cfg, rescue) {
 
   const { psid: localPsid, psidts: localPsidts } = await readGeminiCookies();
   if (!localPsid) {
+    if (backend === "go") await setLoginAlert("missing");
     await log(t("logNoPsidAfterRefresh"), "error");
     return;
   }
 
   let targets;
-  if (cfg.accountId) {
+  if (backend === "go" ? (cfg.accountLabel || cfg.accountId) : cfg.accountId) {
     targets = rescue;
     const unmatched = rescue.filter((a) => !isSameAccount(localPsid, a.psid));
     if (unmatched.length) {
-      await log(t("logPsidMismatchStillSubmit", cfg.accountId), "info");
+      await log(t("logPsidMismatchStillSubmit", cfg.accountLabel || cfg.accountId), "info");
     }
   } else {
     targets = rescue.filter((a) => isSameAccount(localPsid, a.psid));
@@ -323,7 +407,7 @@ async function rescueAccounts(cfg, rescue) {
   }
 
   for (const acc of targets) {
-    await handleExpiredAccount(cfg, acc, localPsid, localPsidts);
+    await handleExpiredAccount(cfg, acc, localPsid, localPsidts, backend);
   }
 }
 
@@ -342,14 +426,38 @@ async function _pollOnceInner() {
     return;
   }
 
+  if (st.backend === "go" && (cfg.accountLabel || cfg.accountId)) {
+    const { psid } = await readGeminiCookies();
+    if (!psid) await setLoginAlert("missing");
+  }
+
   let accounts = st.accounts;
-  if (cfg.accountId) accounts = accounts.filter((a) => a.id === cfg.accountId);
+  if (st.backend === "go" && cfg.accountLabel && await getGoReplacement(cfg)) {
+    await syncFromGo(cfg, st.accounts, "poll");
+    return;
+  }
+  if (st.backend === "go" && (cfg.accountLabel || cfg.accountId)) {
+    accounts = accounts.filter((a) => cfg.accountLabel ? a.label === cfg.accountLabel : String(a.id) === String(cfg.accountId));
+    if (cfg.accountLabel && accounts.length > 1) {
+      await logNotice(t("duplicateAccountLabel", cfg.accountLabel), "error");
+      return;
+    }
+    if (!cfg.accountLabel && accounts[0]?.label) {
+      cfg.accountLabel = accounts[0].label;
+      await chrome.storage.local.set({ accountLabel: cfg.accountLabel });
+    }
+  } else if (cfg.accountId) accounts = accounts.filter((a) => a.id === cfg.accountId);
 
   // 要救的账号：expired，或仍报 active 但 is_healthy === false（兼容 gemini2api 1.6.41～1.6.43）
-  const rescue = accounts.filter(needsRefresh);
+  const rescue = accounts.filter((a) => needsRefresh(a) ||
+    (st.backend === "go" && cfg.reenableDisabledGo && a.status === "disabled"));
   const activeCount = accounts.filter((a) => a.status === "active").length;
 
-  if (rescue.length) {
+  const { [LOGIN_ALERT_KEY]: loginAlert } = await chrome.storage.local.get(LOGIN_ALERT_KEY);
+  if (loginAlert) {
+    await chrome.action.setBadgeText({ text: "!" });
+    await chrome.action.setBadgeBackgroundColor({ color: "#d93025" });
+  } else if (rescue.length) {
     await chrome.action.setBadgeText({ text: String(rescue.length) });
     await chrome.action.setBadgeBackgroundColor({ color: "#d93025" });
   } else {
@@ -359,7 +467,7 @@ async function _pollOnceInner() {
 
   if (rescue.length) {
     try {
-      await rescueAccounts(cfg, rescue);
+      await rescueAccounts(cfg, rescue, st.backend);
     } catch (e) {
       // 例如标签页在 query 与 reload 之间被关掉：只记控制台，不影响下面的兜底补推
       console.warn("[rescue]", e);
@@ -377,7 +485,8 @@ async function _pollOnceInner() {
 
   // 兜底补推：MV3 service worker 可能在 cookie 变化的防抖期间被回收，所以每轮轮询都对一次指纹；
   // 救火刚推过的话指纹相同，这里自然跳过。
-  await syncFromStatus(cfg, st.accounts, "poll");
+  // Go 版仅失效救火；不能在刷新失败后绕过刷新直接提交浏览器 Cookie。
+  if (st.backend !== "go") await syncFromStatus(cfg, st.accounts, "poll");
 }
 
 async function rearmAlarm() {
@@ -418,6 +527,16 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "import-go") {
+    exclusive(async () => importGoAccount(await getConfig(), msg.data || {}))
+      .then(sendResponse).catch(() => sendResponse({ ok: false, error: t("importUncertain"), uncertain: true }));
+    return true;
+  }
+  if (msg && msg.type === "clear-import-intent") {
+    exclusive(async () => { await clearGoImport(await getConfig()); return { ok: true }; })
+      .then(sendResponse).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (msg && msg.type === "poll-now") {
     pollOnce().then(() => sendResponse({ ok: true })).catch((e) => sendResponse({ ok: false, error: e.message }));
     return true;
@@ -443,27 +562,37 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!r.ok) { await log(r.error, "error"); sendResponse({ ok: false }); return; }
 
       const { psid, psidts } = await readGeminiCookies();
-      if (!psid) { await log(t("logNoLocalPsid"), "error"); sendResponse({ ok: false }); return; }
+      if (!psid) { if (st.backend === "go") await setLoginAlert("missing"); await log(t("logNoLocalPsid"), "error"); sendResponse({ ok: false }); return; }
 
       let target;
-      if (cfg.accountId) {
+      if (st.backend === "go" && (cfg.accountLabel || cfg.accountId)) {
+        target = cfg.accountLabel
+          ? st.accounts.find((a) => a.label === cfg.accountLabel)
+          : st.accounts.find((a) => String(a.id) === String(cfg.accountId));
+      } else if (cfg.accountId) {
         target = st.accounts.find((a) => a.id === cfg.accountId);
         if (!target) {
           await log(t("logRelayNoAccount", cfg.accountId), "error");
           sendResponse({ ok: false }); return;
         }
-        if (!isSameAccount(psid, target.psid)) {
+        if (st.backend !== "go" && !isSameAccount(psid, target.psid)) {
           await log(t("logPsidMismatchStillSubmit", cfg.accountId), "info");
         }
       } else {
-        target = st.accounts.find((a) => isSameAccount(psid, a.psid));
+        target = st.backend === "go" && st.accounts.length === 1
+          ? st.accounts[0]
+          : st.backend === "go" ? null : st.accounts.find((a) => isSameAccount(psid, a.psid));
         if (!target) {
           await log(t("logNoAccountIdMatch", psid.slice(0, 10)), "warn");
           sendResponse({ ok: false }); return;
         }
       }
-      await handleExpiredAccount({ ...cfg, cooldownSeconds: 0 }, target, psid, psidts);
-      sendResponse({ ok: true });
+      if (!target) {
+        await log(t("errGoTargetMissing", cfg.accountLabel || cfg.accountId), "error");
+        sendResponse({ ok: false }); return;
+      }
+      const result = await handleExpiredAccount({ ...cfg, cooldownSeconds: 0 }, target, psid, psidts, st.backend);
+      sendResponse({ ok: Boolean(result?.ok) });
     }).catch((e) => {
       // 出错也要回复，否则侧边栏按钮一直停在「处理中…」
       console.warn("[refresh-now]", e);

@@ -21,15 +21,15 @@ const T0 = 1_700_000_000_000;
 const RED = "#d93025";
 const BLUE = "#1a73e8";
 
-async function setup(t, { local = {}, accounts = [acct()], jar } = {}) {
+async function setup(t, { local = {}, accounts = [acct()], jar, go = false } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: T0 });
   t.mock.method(console, "log", () => {});
   const warns = [];
   t.mock.method(console, "warn", (...args) => warns.push(args));
   const fake = createFakeChrome({
     local: { baseUrl: BASE, apiKey: "sk-test", ...local },
-    jar: jar ?? { "__Secure-1PSID": PSID, "__Secure-1PSIDTS": PSIDTS_1 },
-    relay: { accounts },
+    jar: jar ?? { "__Secure-1PSID": PSID, "__Secure-1PSIDTS": PSIDTS_1, SAPISID: "session-key" },
+    relay: { accounts, go },
   });
   const had = "chrome" in globalThis;
   const prevChrome = globalThis.chrome;
@@ -58,6 +58,139 @@ function cookieEvent(fake, { name = "__Secure-1PSIDTS", domain = ".google.com", 
 function fireAlarm(fake, name = "gemini-cookie-poll") {
   for (const fn of [...fake.events.alarm.fns]) fn({ name });
 }
+
+test("Go 健康账号：Cookie 变化、多轮轮询和外部 ID 变化均不替换", async (t) => {
+  const { fake, bg } = await setup(t, {
+    local: { accountLabel: "account-0" },
+    accounts: [{ id: 12, label: "account-0", status: "enabled", health: "ok" }], go: true,
+  });
+  await settle(t, bg.pollOnce());
+  fake.jar["__Secure-1PSIDTS"] = PSIDTS_2;
+  cookieEvent(fake);
+  t.mock.timers.tick(60_000);
+  await flush();
+  await settle(t, bg.whenIdle());
+  await settle(t, bg.pollOnce());
+  fake.jar.OTHER = "changed";
+  fake.relay.accounts[0].id = 99;
+  t.mock.timers.tick(60_000);
+  await settle(t, bg.pollOnce());
+  assert.deepEqual(fake.relay.accounts.map((a) => a.id), [99]);
+  assert.deepEqual(fake.calls.reload, []);
+  assert.equal(fake.calls.fetch.filter((c) => c.method !== "GET").length, 0);
+});
+
+test("Go login rejection shows warning badge and successful retry clears it", async (t) => {
+  const { fake, bg } = await setup(t, {
+    local: { accountLabel: "account-0" },
+    accounts: [{ id: 12, label: "account-0", status: "enabled", health: "dead" }], go: true,
+  });
+  const fetch = globalThis.fetch;
+  let loggedIn = false;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === "POST" && url.endsWith("/check")) {
+      return { ok: true, status: 200, json: async () => ({ ok: loggedIn,
+        detail: loggedIn ? "登录态有效" : "cookie 已失效：页面能打开但没有登录态" }),
+        text: async () => "" };
+    }
+    return fetch(url, init);
+  };
+  await settle(t, bg.pollOnce());
+  assert.equal(fake.stores.local.geminiLoginAlert.kind, "rejected");
+  assert.equal(last(fake.calls.badgeText), "!");
+  assert.deepEqual(fake.relay.accounts.map((a) => a.id), [12]);
+  loggedIn = true;
+  t.mock.timers.tick(180_000);
+  await settle(t, bg.pollOnce());
+  assert.equal(fake.stores.local.geminiLoginAlert, undefined);
+  assert.deepEqual(fake.relay.accounts.map((a) => a.id), [13]);
+});
+
+test("Go healthy account still warns when this browser has no Gemini PSID", async (t) => {
+  const { fake, bg } = await setup(t, {
+    local: { accountLabel: "account-0" },
+    jar: {},
+    accounts: [{ id: 12, label: "account-0", status: "enabled", health: "ok" }], go: true,
+  });
+  await settle(t, bg.pollOnce());
+  assert.equal(fake.stores.local.geminiLoginAlert.kind, "missing");
+  assert.equal(last(fake.calls.badgeText), "!");
+  assert.equal(last(fake.calls.badgeColor), RED);
+});
+
+test("Go 失效账号：即使 Cookie 未变化仍先刷新再替换，恢复健康后不重复", async (t) => {
+  const { fake, bg } = await setup(t, {
+    local: { accountLabel: "account-0" },
+    accounts: [{ id: 12, label: "account-0", status: "enabled", health: "dead" }], go: true,
+  });
+  const fetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === "POST" && url.endsWith("/admin/api/cookies")) {
+      assert.equal(fake.calls.reload.length, 1, "新增前必须刷新页面");
+      assert.match(JSON.parse(init.body).cookie, /sidts-CjEB_first_value/);
+    }
+    return fetch(url, init);
+  };
+  await settle(t, bg.pollOnce());
+  assert.deepEqual(fake.relay.accounts.map((a) => a.id), [13]);
+  t.mock.timers.tick(180_000);
+  await settle(t, bg.pollOnce());
+  assert.equal(fake.calls.fetch.filter((c) => c.method === "POST" && c.path === "/admin/api/cookies").length, 1);
+  assert.deepEqual(fake.calls.reload, [1]);
+});
+
+test("Go 失效但页面刷新失败时不绕过刷新新增 Cookie", async (t) => {
+  const { fake, bg } = await setup(t, {
+    local: { accountLabel: "account-0" },
+    accounts: [{ id: 12, label: "account-0", status: "enabled", health: "dead" }], go: true,
+  });
+  fake.chrome.tabs.query = async () => [];
+  await settle(t, bg.pollOnce());
+  assert.equal(fake.calls.fetch.filter((c) => c.method !== "GET").length, 0);
+});
+
+test("Go disabled account is restored only when the option is enabled", async (t) => {
+  const { fake, bg } = await setup(t, {
+    local: { accountLabel: "account-0", reenableDisabledGo: true },
+    accounts: [{ id: 12, label: "account-0", status: "disabled", health: "ok" }], go: true,
+  });
+  await settle(t, bg.pollOnce());
+  assert.deepEqual(fake.calls.reload, [1]);
+  assert.deepEqual(fake.relay.accounts.map((a) => [a.id, a.status]), [[13, "enabled"]]);
+});
+
+test("Go 标签不存在时不会按过时数字 ID 更新其他标签", async (t) => {
+  const { fake, bg } = await setup(t, {
+    local: { accountLabel: "browser-a", accountId: "11" },
+    accounts: [{ id: 11, label: "browser-b", status: "enabled", health: "ok" }],
+    go: true,
+  });
+  await settle(t, bg.pollOnce());
+  assert.deepEqual(fake.relay.accounts.map((a) => a.label), ["browser-b"]);
+  assert.equal(fake.calls.fetch.filter((c) => c.method !== "GET").length, 0);
+});
+
+test("Go 删除失败后轮询恢复，同名临时双记录不阻止恢复，也不重复新增", async (t) => {
+  const { fake, bg } = await setup(t, {
+    local: { accountLabel: "account-0" },
+    accounts: [{ id: 12, label: "account-0", status: "enabled", health: "dead" }], go: true,
+  });
+  const fetch = globalThis.fetch;
+  let fail = true;
+  globalThis.fetch = async (url, init = {}) => {
+    if (fail && init.method === "DELETE" && url.endsWith("/12")) return { ok: false, status: 500, text: async () => "failed" };
+    return fetch(url, init);
+  };
+  await settle(t, bg.pollOnce());
+  assert.equal(fake.relay.accounts.length, 2);
+  fail = false;
+  t.mock.timers.tick(60_000);
+  await settle(t, bg.pollOnce());
+  assert.deepEqual(fake.relay.accounts.map((a) => a.id), [13]);
+  t.mock.timers.tick(60_000);
+  await settle(t, bg.pollOnce());
+  assert.equal(fake.calls.fetch.filter((c) => c.method === "POST" && c.path === "/admin/api/cookies").length, 1);
+});
 
 describe("救火口径：expired 或 is_healthy === false", () => {
   test("绑定账号仍报 active 但 is_healthy=false → 刷新标签页并提交，徽章红色计数，日志写「会话失效」", async (t) => {

@@ -24,13 +24,52 @@
     "message": "account-0"
   },
   "accountIdTitle": {
-    "message": "이 브라우저 프로필에 바인딩된 중계 계정 ID"
+    "message": "Go 버전은 Cookie 라벨, 이전 버전은 계정 ID"
+  },
+  "accountLabelDisplay": {
+    "message": "라벨"
+  },
+  "errGoListFormat": {
+    "message": "중계 Cookie 목록 형식이 호환되지 않습니다: items 배열 없음"
+  },
+  "errGoTargetMissing": {
+    "message": "라벨 $1에 해당하는 계정이 없습니다. 바인딩을 확인하세요.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoUpdateUnsupported": {
+    "message": "중계 서버가 Cookie 직접 업데이트를 지원하지 않습니다. 대응 Go 버전을 배포하세요."
+  },
+  "errGoCheckFailed": {
+    "message": "Cookie는 업데이트됐지만 유효성 검사에 실패했습니다."
+  },
+  "goBindingMissing": {
+    "message": "라벨 $1을 찾을 수 없습니다. 현재 라벨: $2",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    }
+  },
+  "duplicateAccountLabel": {
+    "message": "라벨 $1에 해당하는 계정이 여러 개입니다. 중계 서버에서 라벨을 고유하게 설정하세요.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
   },
   "saveAccountIdBtn": {
     "message": "바인딩"
   },
   "bindHint": {
-    "message": "다중 계정: 브라우저 프로필마다 계정 ID 하나씩 설정. 비워두면 PSID 자동 매칭."
+    "message": "Go 버전은 Cookie 풀 라벨(예: account-0), 이전 버전은 계정 ID를 입력하세요. 브라우저 프로필마다 계정 하나를 바인딩하세요."
   },
   "pollNow": {
     "message": "지금 확인"
@@ -610,5 +649,110 @@
   },
   "placeholderApiKey": {
     "message": "sk-..."
+  },
+  "errGoReplacementUnknown": {
+    "message": "Creation result is uncertain. Repeated creation is paused. Check the relay, keep one account with this label, then bind again."
+  },
+  "errGoReplacementVerify": {
+    "message": "Replacement is incomplete (new record $1): list or label verification failed. Progress was saved.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoCandidateInvalid": {
+    "message": "New Cookie did not pass the Go session check. The original account was not deleted. Check Gemini login or relay connectivity."
+  },
+  "errGoInPlaceInvalid": {
+    "message": "새 Cookie가 기존 계정에 저장되었지만 Go 로그인 상태 확인에 실패했습니다. 확장 프로그램은 이전 Cookie를 복원할 수 없습니다. Gemini 로그인 상태와 프록시를 확인하세요."
+  },
+  "loginAlertMissingTitle": {
+    "message": "로컬 Gemini 로그인 Cookie를 찾지 못했습니다"
+  },
+  "loginAlertRejectedTitle": {
+    "message": "Gemini에서 로그아웃되었을 수 있습니다"
+  },
+  "loginAlertAction": {
+    "message": "이 브라우저에서 Gemini에 로그인했는지 확인한 후 강제 새로고침 및 제출을 누르세요."
+  },
+  "loginAlertOpenGemini": {
+    "message": "Gemini 열기"
+  },
+  "labelReenableDisabledGo": {
+    "message": "Go: Cookie 검증 성공 후 비활성화된 연결 계정 복원"
+  },
+  "errGoMissingSapisid": {
+    "message": "필수 Cookie SAPISID가 없습니다. 새 계정을 만들지 않았습니다."
+  },
+  "importTitle": {
+    "message": "새 Go 계정으로 쿠키 가져오기"
+  },
+  "importHint": {
+    "message": "새 계정에는 비어 있지 않은 고유 라벨이 필요합니다. 중복되면 가져오기를 중단하며 쿠키를 덮어쓰지 않습니다. 기존 계정은 해당 라벨에 연결한 후 강제 새로고침 제출로 갱신하세요. 전체 Cookie 헤더 값 / JSON을 지원하며 번호는 0–9입니다. 저장 성공은 로그인 검증을 의미하지 않습니다."
+  },
+  "importLabel": {
+    "message": "라벨 (필수, 중복 불가)"
+  },
+  "importNote": {
+    "message": "메모 (선택)"
+  },
+  "importAuthuser": {
+    "message": "계정 번호 (0–9)"
+  },
+  "importCookie": {
+    "message": "전체 쿠키 (로그인 정보이므로 공유하지 마세요)"
+  },
+  "importCollect": {
+    "message": "브라우저 쿠키 읽기"
+  },
+  "importSubmit": {
+    "message": "새 계정으로 가져오기"
+  },
+  "importReset": {
+    "message": "결과가 불분명한 가져오기 처리"
+  },
+  "importResetConfirm": {
+    "message": "먼저 Go 관리 화면에서 이전 가져오기의 라벨, 계정 번호와 ID를 확인하세요. 잠금 해제는 재시도하거나 삭제하지 않습니다. 이전 요청이 성공했다면 다시 제출할 때 중복 계정이 생깁니다. 결과를 확인했나요?"
+  },
+  "importResetDone": {
+    "message": "가져오기 잠금을 해제했습니다. 재전송하지 않았습니다."
+  },
+  "importInvalid": {
+    "message": "비어 있지 않은 쿠키와 0–9 사이의 정수 계정 번호를 입력하세요."
+  },
+  "importUncertain": {
+    "message": "결과가 불분명하거나 이전 가져오기가 해결되지 않았습니다. 자동 재시도하지 않습니다. 계정이 이미 생성되었을 수 있으므로 Go 관리 화면을 확인한 후 잠금을 해제하세요."
+  },
+  "importGoOnly": {
+    "message": "Go 버전 Cookie API가 필요합니다."
+  },
+  "importProbeFail": {
+    "message": "Go 계정 목록을 읽을 수 없습니다. 가져오기는 전송하지 않았습니다."
+  },
+  "importRejected": {
+    "message": "가져오기가 거부되었습니다 (HTTP $1). 쿠키와 권한을 확인하세요.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importSuccess": {
+    "message": "새 계정 #$1로 저장했습니다. 로그인은 검증하지 않았으며 기존 계정과 연결은 유지했습니다.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importCollected": {
+    "message": "해당 계정 경로의 쿠키를 읽었습니다. 확인 후 가져오세요. 파티션 쿠키는 제외됩니다. 특정 요청과 완전히 일치해야 한다면 해당 요청의 전체 Cookie 헤더 값을 붙여 넣으세요."
+  },
+  "importLabelRequired": {
+    "message": "공백만으로 이루어지지 않은 계정 라벨을 입력하세요."
+  },
+  "importLabelDuplicate": {
+    "message": "라벨이 이미 존재하여 가져올 수 없습니다. 쿠키는 덮어쓰지 않습니다. 다른 라벨을 선택하거나 기존 계정에 연결하여 갱신하세요."
   }
 }

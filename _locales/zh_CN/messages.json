@@ -24,13 +24,52 @@
     "message": "account-0"
   },
   "accountIdTitle": {
-    "message": "本浏览器实例绑定的中转站账号 ID"
+    "message": "Go 版填写账号标签；旧版填写账号 ID"
+  },
+  "accountLabelDisplay": {
+    "message": "标签"
+  },
+  "errGoListFormat": {
+    "message": "中转站 Cookie 列表格式不兼容：缺少 items 数组"
+  },
+  "errGoTargetMissing": {
+    "message": "中转站没有标签为 $1 的账号，请检查绑定",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoUpdateUnsupported": {
+    "message": "中转站尚不支持原位更新 Cookie，请部署配套的 Go 版"
+  },
+  "errGoCheckFailed": {
+    "message": "Cookie 已更新，但有效性检测未通过，请到中转站检查"
+  },
+  "goBindingMissing": {
+    "message": "未找到标签 $1；中转站当前标签：$2",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    }
+  },
+  "duplicateAccountLabel": {
+    "message": "标签 $1 对应多个账号，请先在中转站中改为唯一标签。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
   },
   "saveAccountIdBtn": {
     "message": "绑定"
   },
   "bindHint": {
-    "message": "多账号时：每个浏览器配置文件各填一个账号 ID，勿混用。留空则靠 PSID 自动匹配。"
+    "message": "Go 版填写 Cookie 池中的标签（如 account-0）；旧版填写账号 ID。多账号时每个浏览器配置文件绑定一个账号。"
   },
   "pollNow": {
     "message": "立即检查"
@@ -610,5 +649,110 @@
   },
   "placeholderApiKey": {
     "message": "sk-..."
+  },
+  "errGoReplacementUnknown": {
+    "message": "新增请求结果不确定，已暂停重复新增。请核对中转站记录，保留一个正确标签的账号后重新点击绑定。"
+  },
+  "errGoReplacementVerify": {
+    "message": "替换尚未完成（新记录 $1）：列表或标签核验未通过，已保留替换进度。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoCandidateInvalid": {
+    "message": "新 Cookie 未通过 Go 登录态检测，未删除原账号。请检查 Gemini 登录状态或中转站出口。"
+  },
+  "errGoInPlaceInvalid": {
+    "message": "新 Cookie 已写入原账号，但未通过 Go 登录态检测；旧 Cookie 无法由插件恢复。请检查 Gemini 登录状态或中转站出口。"
+  },
+  "loginAlertMissingTitle": {
+    "message": "未检测到本机 Gemini 登录 Cookie"
+  },
+  "loginAlertRejectedTitle": {
+    "message": "Gemini 登录可能已退出"
+  },
+  "loginAlertAction": {
+    "message": "请确认此浏览器已登录 Gemini，然后点击“强制刷新提交”。"
+  },
+  "loginAlertOpenGemini": {
+    "message": "打开 Gemini"
+  },
+  "labelReenableDisabledGo": {
+    "message": "Go 版：Cookie 验证成功后恢复已禁用的绑定账号"
+  },
+  "errGoMissingSapisid": {
+    "message": "浏览器缺少必填 Cookie SAPISID，未创建新账号。"
+  },
+  "importTitle": {
+    "message": "导入 cookies 为新的 Go 账号"
+  },
+  "importHint": {
+    "message": "新增一条账号，标签必须填写且不能与已有账号重复。重复标签将提示并阻止导入，不覆盖 cookies。已有账号请绑定其标签后使用“强制刷新提交”。可读取浏览器或粘贴完整 Cookie 请求头值／cookie JSON，账号序号为 0–9。保存成功不代表登录检测通过。"
+  },
+  "importLabel": {
+    "message": "标签（必填，不能重复）"
+  },
+  "importNote": {
+    "message": "备注（可留空）"
+  },
+  "importAuthuser": {
+    "message": "账号序号（0–9）"
+  },
+  "importCookie": {
+    "message": "完整 cookies（登录凭证，请勿分享）"
+  },
+  "importCollect": {
+    "message": "读取浏览器 cookies"
+  },
+  "importSubmit": {
+    "message": "导入为新账号"
+  },
+  "importReset": {
+    "message": "处理结果不明的导入"
+  },
+  "importResetConfirm": {
+    "message": "请先到 Go 面板核对上一次导入的标签、账号序号和 ID。解除锁定不会重试或删除数据；若上次已成功，再次提交会新增重复账号。是否已核对结果？"
+  },
+  "importResetDone": {
+    "message": "已解除导入锁，未重新提交。"
+  },
+  "importInvalid": {
+    "message": "请填写非空 cookies，并输入 0 到 9 的整数账号序号。"
+  },
+  "importUncertain": {
+    "message": "本次导入结果不明，或上次导入尚未处理。不会自动重试。新账号可能已经创建，请先到 Go 面板核对，再处理导入锁。"
+  },
+  "importGoOnly": {
+    "message": "此功能要求 Go 版 Cookie API。"
+  },
+  "importProbeFail": {
+    "message": "无法读取 Go 账号列表，尚未发送导入。"
+  },
+  "importRejected": {
+    "message": "导入被拒绝（HTTP $1），请检查 cookies 和权限后再试。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importSuccess": {
+    "message": "已保存为新账号 #$1，尚未检测登录；已有账号及绑定均保留。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importCollected": {
+    "message": "已按账号路径读取浏览器 cookies，请核对后导入。分区 cookies 未纳入；如需与某次请求完全一致，请粘贴抓包中的完整 Cookie 请求头值。"
+  },
+  "importLabelRequired": {
+    "message": "请填写账号标签，不能只包含空格。"
+  },
+  "importLabelDuplicate": {
+    "message": "标签已存在，无法导入为新账号。不会覆盖已有 cookies；请使用不同标签，或绑定已有账号后使用“强制刷新提交”。"
   }
 }

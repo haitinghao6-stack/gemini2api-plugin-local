@@ -24,13 +24,52 @@
     "message": "account-0"
   },
   "accountIdTitle": {
-    "message": "このブラウザプロファイルに紐づく中継アカウント ID"
+    "message": "Go 版は Cookie ラベル、旧版はアカウント ID"
+  },
+  "accountLabelDisplay": {
+    "message": "ラベル"
+  },
+  "errGoListFormat": {
+    "message": "中継 Cookie 一覧の形式が不正です：items 配列がありません"
+  },
+  "errGoTargetMissing": {
+    "message": "ラベル $1 の中継アカウントがありません。設定を確認してください。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoUpdateUnsupported": {
+    "message": "中継は Cookie の直接更新に未対応です。対応する Go 版を導入してください。"
+  },
+  "errGoCheckFailed": {
+    "message": "Cookie は更新されましたが、有効性チェックに失敗しました。"
+  },
+  "goBindingMissing": {
+    "message": "ラベル $1 が見つかりません。現在のラベル: $2",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    }
+  },
+  "duplicateAccountLabel": {
+    "message": "ラベル $1 に複数のアカウントがあります。中継側で一意にしてください。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
   },
   "saveAccountIdBtn": {
     "message": "紐付け"
   },
   "bindHint": {
-    "message": "複数アカウント：ブラウザプロファイルごとに 1 つのアカウント ID を設定。空欄の場合は PSID で自動照合。"
+    "message": "Go 版は Cookie プールのラベル（例: account-0）、旧版はアカウント ID。ブラウザプロファイルごとに 1 アカウントを設定してください。"
   },
   "pollNow": {
     "message": "今すぐ確認"
@@ -610,5 +649,110 @@
   },
   "placeholderApiKey": {
     "message": "sk-..."
+  },
+  "errGoReplacementUnknown": {
+    "message": "Creation result is uncertain. Repeated creation is paused. Check the relay, keep one account with this label, then bind again."
+  },
+  "errGoReplacementVerify": {
+    "message": "Replacement is incomplete (new record $1): list or label verification failed. Progress was saved.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoCandidateInvalid": {
+    "message": "New Cookie did not pass the Go session check. The original account was not deleted. Check Gemini login or relay connectivity."
+  },
+  "errGoInPlaceInvalid": {
+    "message": "新しい Cookie は既存アカウントに保存されましたが、Go のログイン状態チェックに失敗しました。拡張機能は以前の Cookie を復元できません。Gemini のログイン状態とプロキシを確認してください。"
+  },
+  "loginAlertMissingTitle": {
+    "message": "ローカルの Gemini ログイン Cookie が見つかりません"
+  },
+  "loginAlertRejectedTitle": {
+    "message": "Gemini からログアウトされた可能性があります"
+  },
+  "loginAlertAction": {
+    "message": "このブラウザーで Gemini にログインしていることを確認し、「強制更新して送信」を押してください。"
+  },
+  "loginAlertOpenGemini": {
+    "message": "Gemini を開く"
+  },
+  "labelReenableDisabledGo": {
+    "message": "Go: Cookie 検証成功後、無効化された連携アカウントを復元する"
+  },
+  "errGoMissingSapisid": {
+    "message": "必須 Cookie の SAPISID がありません。新しいアカウントは作成されませんでした。"
+  },
+  "importTitle": {
+    "message": "新しい Go アカウントとして Cookie をインポート"
+  },
+  "importHint": {
+    "message": "新規アカウントには空でない一意のラベルが必要です。重複時はインポートを停止し、Cookie を上書きしません。既存アカウントの更新はラベルを紐付けて強制更新してください。Cookie ヘッダー値／JSON に対応し、番号は 0–9 です。保存成功はログイン検証済みを意味しません。"
+  },
+  "importLabel": {
+    "message": "ラベル（必須・重複不可）"
+  },
+  "importNote": {
+    "message": "メモ（任意）"
+  },
+  "importAuthuser": {
+    "message": "アカウント番号（0–9）"
+  },
+  "importCookie": {
+    "message": "完全な Cookie（認証情報。共有しないでください）"
+  },
+  "importCollect": {
+    "message": "ブラウザーから読み取る"
+  },
+  "importSubmit": {
+    "message": "新規アカウントとしてインポート"
+  },
+  "importReset": {
+    "message": "結果不明のインポートを処理"
+  },
+  "importResetConfirm": {
+    "message": "先に Go 管理画面で前回のラベル、番号、ID を確認してください。ロック解除は再送信も削除もしません。前回成功していた場合、再送信すると重複アカウントが作成されます。結果を確認しましたか？"
+  },
+  "importResetDone": {
+    "message": "ロックを解除しました。再送信していません。"
+  },
+  "importInvalid": {
+    "message": "空でない Cookie と 0–9 の整数を入力してください。"
+  },
+  "importUncertain": {
+    "message": "結果が不明、または前回の処理が未解決です。自動再送信はしません。作成済みの可能性があるため、Go 管理画面を確認してからロックを解除してください。"
+  },
+  "importGoOnly": {
+    "message": "Go 版 Cookie API が必要です。"
+  },
+  "importProbeFail": {
+    "message": "Go アカウント一覧を取得できません。インポートは送信していません。"
+  },
+  "importRejected": {
+    "message": "インポートが拒否されました（HTTP $1）。Cookie と権限を確認してください。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importSuccess": {
+    "message": "新規アカウント #$1 として保存しました。ログイン未検証です。既存アカウントと紐付けは保持しました。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importCollected": {
+    "message": "指定パスの Cookie を読み取りました。確認してからインポートしてください。パーティション化 Cookie は含みません。特定リクエストとの完全一致には、その Cookie ヘッダー値を貼り付けてください。"
+  },
+  "importLabelRequired": {
+    "message": "空白以外のアカウントラベルを入力してください。"
+  },
+  "importLabelDuplicate": {
+    "message": "ラベルが既に存在するためインポートできません。Cookie は上書きしません。別のラベルを選ぶか、既存アカウントに紐付けて更新してください。"
   }
 }

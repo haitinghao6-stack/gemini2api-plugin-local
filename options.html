@@ -14,6 +14,8 @@
     input:focus { outline: none; border-color: #1a73e8; }
     .row { display: flex; gap: 12px; }
     .row > div { flex: 1; }
+    .check { display: flex; align-items: flex-start; gap: 10px; font-weight: 400; }
+    .check input { width: auto; margin: 2px 0 0; }
     .actions { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
     button { padding: 10px 20px; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; }
     .primary { background: #1a73e8; color: #fff; }
@@ -43,6 +45,8 @@
         <input id="cooldownSeconds" type="number" min="30" value="120" />
       </div>
     </div>
+
+    <label class="check"><input id="reenableDisabledGo" type="checkbox" /><span data-i18n="labelReenableDisabledGo"></span></label>
 
     <div class="actions">
       <button class="primary" id="save" data-i18n="saveBtn"></button>

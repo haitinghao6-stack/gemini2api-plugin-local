@@ -1,11 +1,13 @@
 // popup.js —— 状态面板：展示账号状态、本地 Cookie、动作日志，手动触发检查/刷新
-import { getConfig, fetchStatus } from "./api.js";
-import { readGeminiCookies, isSameAccount, maskCookie, COOKIE_PSID, COOKIE_PSIDTS } from "./cookies.js";
+import { getConfig, fetchStatus, clearGoReplacement } from "./api.js";
+import { readGeminiCookies, readImportCookies, isSameAccount, maskCookie, COOKIE_PSID, COOKIE_PSIDTS } from "./cookies.js";
 import { t, localizePage, accountStatusText, escapeHtml } from "./i18n.js";
 import { displayStatus } from "./sync.js";
 
 const $ = (id) => document.getElementById(id);
 let showFullCookie = false;
+let accountsRender = 0;
+let cookieRender = 0;
 
 function statusLabel(status, coolingDown) {
   const text = accountStatusText(status, coolingDown);
@@ -16,7 +18,16 @@ function statusLabel(status, coolingDown) {
   return { cls, text };
 }
 
+async function renderLoginAlert() {
+  const { psid } = await readGeminiCookies();
+  const { geminiLoginAlert } = await chrome.storage.local.get("geminiLoginAlert");
+  const kind = !psid ? "missing" : geminiLoginAlert?.kind;
+  $("loginAlert").hidden = !kind;
+  if (kind) $("loginAlertTitle").textContent = t(kind === "missing" ? "loginAlertMissingTitle" : "loginAlertRejectedTitle");
+}
+
 async function renderAccounts(silent = false) {
+  const generation = ++accountsRender;
   const box = $("accounts");
   const cfg = await getConfig();
   if (!cfg.baseUrl) {
@@ -25,14 +36,20 @@ async function renderAccounts(silent = false) {
   }
   if (!silent) box.innerHTML = `<div class="empty">${escapeHtml(t("querying"))}</div>`;
   const st = await fetchStatus(cfg);
+  if (generation !== accountsRender) return;
   if (!st.ok) {
     box.innerHTML = `<div class="empty" style="color:#d93025">${escapeHtml(t("queryFailed", st.error))}</div>`;
     return;
   }
   let list = st.accounts;
-  if (cfg.accountId) list = list.filter((a) => a.id === cfg.accountId);
+  if (st.backend === "go" && (cfg.accountLabel || cfg.accountId)) {
+    list = list.filter((a) => cfg.accountLabel ? a.label === cfg.accountLabel : String(a.id) === String(cfg.accountId));
+  } else if (cfg.accountId) list = list.filter((a) => a.id === cfg.accountId);
   if (!list.length) {
-    box.innerHTML = `<div class="empty">${escapeHtml(t("noAccounts"))}</div>`;
+    const message = st.backend === "go" && cfg.accountLabel
+      ? t("goBindingMissing", cfg.accountLabel, st.accounts.map((a) => a.label || `#${a.id}`).join(", ") || t("noAccounts"))
+      : t("noAccounts");
+    box.innerHTML = `<div class="empty">${escapeHtml(message)}</div>`;
     return;
   }
   box.innerHTML = list.map((a) => {
@@ -40,8 +57,9 @@ async function renderAccounts(silent = false) {
     // ≥ 1.6.44 显示「不健康」（橙色，中转站自身的问题，插件不救）
     const { cls, text: label } = statusLabel(displayStatus(a), a.cooling_down);
     const id = escapeHtml(a.id);
+    const labelText = a.label ? `<div class="cookie">${escapeHtml(t("accountLabelDisplay"))}: ${escapeHtml(a.label)}</div>` : "";
     const ck = a.psid ? `<div class="cookie">PSID ${escapeHtml(maskCookie(a.psid, t("cookieEmpty")))}</div>` : "";
-    return `<div class="acct"><div><b>${id}</b>${ck}</div><span class="badge ${cls}">${escapeHtml(label)}</span></div>`;
+    return `<div class="acct"><div><b>${id}</b>${labelText}${ck}</div><span class="badge ${cls}">${escapeHtml(label)}</span></div>`;
   }).join("");
 }
 
@@ -55,6 +73,7 @@ async function renderLog() {
 }
 
 async function renderCookie() {
+  const generation = ++cookieRender;
   const box = $("cookieBody");
   const { psid, psidts } = await readGeminiCookies();
   const empty = t("cookieEmpty");
@@ -66,6 +85,7 @@ async function renderCookie() {
   };
 
   let html = row("__Secure-1PSID", psid) + row("__Secure-1PSIDTS", psidts);
+  const { geminiLoginAlert } = await chrome.storage.local.get("geminiLoginAlert");
 
   if (!psid) {
     html += `<div class="ck-match ck-miss">${escapeHtml(t("notLoggedInGemini"))}</div>`;
@@ -74,18 +94,35 @@ async function renderCookie() {
     if (cfg.baseUrl) {
       const st = await fetchStatus(cfg);
       if (st.ok) {
-        if (cfg.accountId) {
+        if (st.backend === "go" && (cfg.accountLabel || cfg.accountId)) {
+          const acct = cfg.accountLabel
+            ? st.accounts.find((a) => a.label === cfg.accountLabel)
+            : st.accounts.find((a) => String(a.id) === String(cfg.accountId));
+          if (acct?.label && acct.label !== cfg.accountLabel) await chrome.storage.local.set({ accountLabel: acct.label });
+          if (!acct) {
+            const available = st.accounts.map((a) => a.label || `#${a.id}`).join(", ") || t("noAccounts");
+            html += `<div class="ck-match ck-miss">${escapeHtml(t("goBindingMissing", cfg.accountLabel || cfg.accountId, available))}</div>`;
+          } else if (geminiLoginAlert) {
+            html += `<div class="ck-match ck-miss">${escapeHtml(t("loginAlertRejectedTitle"))}</div>`;
+          } else {
+            html += `<div class="ck-match ck-ok">${escapeHtml(t("cookieMatchOk", acct.label))}</div>`;
+          }
+        } else if (cfg.accountId) {
           const acct = st.accounts.find((a) => a.id === cfg.accountId);
           if (!acct) {
             html += `<div class="ck-match ck-miss">${escapeHtml(t("relayNoAccount", cfg.accountId))}</div>`;
-          } else if (isSameAccount(psid, acct.psid)) {
+          } else if (st.backend === "go" && geminiLoginAlert) {
+            html += `<div class="ck-match ck-miss">${escapeHtml(t("loginAlertRejectedTitle"))}</div>`;
+          } else if (st.backend === "go" || isSameAccount(psid, acct.psid)) {
             html += `<div class="ck-match ck-ok">${escapeHtml(t("cookieMatchOk", cfg.accountId))}</div>`;
           } else {
             html += `<div class="ck-match" style="color:#b06000">${escapeHtml(t("cookieMismatchWarn", cfg.accountId))}</div>`;
           }
         } else {
-          const matched = st.accounts.find((a) => isSameAccount(psid, a.psid));
-          if (matched) {
+          const matched = st.backend === "go" ? st.accounts[0] : st.accounts.find((a) => isSameAccount(psid, a.psid));
+          if (matched && st.backend === "go" && geminiLoginAlert) {
+            html += `<div class="ck-match ck-miss">${escapeHtml(t("loginAlertRejectedTitle"))}</div>`;
+          } else if (matched) {
             html += `<div class="ck-match ck-ok">${escapeHtml(t("autoMatchOk", matched.id))}</div>`;
           } else {
             html += `<div class="ck-match ck-miss">${escapeHtml(t("noAccountIdMismatch"))}</div>`;
@@ -94,12 +131,12 @@ async function renderCookie() {
       }
     }
   }
-  box.innerHTML = html;
+  if (generation === cookieRender) box.innerHTML = html;
 }
 
 async function loadAccountId() {
   const cfg = await getConfig();
-  $("accountId").value = cfg.accountId || "";
+  $("accountLabel").value = cfg.accountLabel || cfg.accountId || "";
 }
 
 function bindMsg(text, ok) {
@@ -109,24 +146,86 @@ function bindMsg(text, ok) {
 }
 
 async function saveAccountId() {
-  const accountId = $("accountId").value.trim();
-  await chrome.storage.local.set({ accountId });
-  bindMsg(accountId ? t("boundAccount", accountId) : t("clearedBinding"), true);
+  const accountLabel = $("accountLabel").value.trim();
+  const cfg = await getConfig();
+  const st = await fetchStatus(cfg);
+  if (!st.ok) { bindMsg(st.error, false); return; }
+  if (st.backend === "go") {
+    if (accountLabel && !st.accounts.some((a) => a.label === accountLabel)) {
+      bindMsg(t("goBindingMissing", accountLabel,
+        st.accounts.map((a) => a.label || `#${a.id}`).join(", ") || t("noAccounts")), false);
+      return;
+    }
+    if (accountLabel && st.accounts.filter((a) => a.label === accountLabel).length > 1) {
+      bindMsg(t("duplicateAccountLabel", accountLabel), false);
+      return;
+    }
+    await chrome.storage.local.set({ accountLabel, accountId: "" });
+    // Rebinding a unique, verified label is the explicit recovery action after an uncertain POST.
+    if (accountLabel) await clearGoReplacement(cfg, accountLabel);
+  } else {
+    await chrome.storage.local.set({ accountId: accountLabel, accountLabel: "" });
+  }
+  bindMsg(accountLabel ? t("boundAccount", accountLabel) : t("clearedBinding"), true);
   await refreshAll();
 }
 
 async function refreshAll() {
   await loadAccountId();
-  await Promise.all([renderAccounts(), renderLog(), renderCookie()]);
+  await Promise.all([renderAccounts(), renderLog(), renderCookie(), renderLoginAlert()]);
 }
 
 function updateToggleCookieLabel() {
   $("toggleCookie").textContent = t(showFullCookie ? "toggleCookieHide" : "toggleCookieShow");
 }
 
+function importAuthuser() {
+  const value = $("importAuthuser").value.trim();
+  if (!/^[0-9]$/.test(value)) throw new Error(t("importInvalid"));
+  return Number(value);
+}
+let importing = false;
+$("collectImport").addEventListener("click", async () => {
+  if (importing) return;
+  importing = true;
+  $("collectImport").disabled = $("submitImport").disabled = true;
+  try {
+    $("importCookie").value = "";
+    $("importCookie").value = await readImportCookies(importAuthuser());
+    $("importResult").textContent = t("importCollected");
+  } catch (e) { $("importResult").textContent = e.message; }
+  finally { importing = false; $("collectImport").disabled = $("submitImport").disabled = false; }
+});
+$("submitImport").addEventListener("click", async () => {
+  if (importing) return;
+  importing = true;
+  $("collectImport").disabled = $("submitImport").disabled = true;
+  try {
+    if (!$("importLabel").value.trim()) throw new Error(t("importLabelRequired"));
+    const data = { label: $("importLabel").value.trim(), note: $("importNote").value,
+      authuser: importAuthuser(), cookie: $("importCookie").value };
+    if (!data.cookie.trim()) throw new Error(t("importInvalid"));
+    $("importResult").textContent = t("processing");
+    const result = await chrome.runtime.sendMessage({ type: "import-go", data });
+    if (!result?.ok) throw new Error(result?.error || t("importUncertain"));
+    // Credentials stay in memory while editing; never persist them in extension storage.
+    $("importCookie").value = "";
+    $("importResult").textContent = t("importSuccess", result.accountId);
+    await renderAccounts();
+  } catch (e) { $("importResult").textContent = e.message; }
+  finally { importing = false; $("collectImport").disabled = $("submitImport").disabled = false; }
+});
+$("resetImport").addEventListener("click", async () => {
+  if (importing || !confirm(t("importResetConfirm"))) return;
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "clear-import-intent" });
+    $("importResult").textContent = t(result?.ok ? "importResetDone" : "importUncertain");
+  } catch { $("importResult").textContent = t("importUncertain"); }
+});
+
 $("openOptions").addEventListener("click", () => chrome.runtime.openOptionsPage());
 $("saveAccountId").addEventListener("click", saveAccountId);
-$("accountId").addEventListener("keydown", (e) => {
+$("accountLabel").addEventListener("keydown", (e) => {
   if (e.key === "Enter") saveAccountId();
 });
 $("readCookie").addEventListener("click", () => renderCookie());
@@ -155,14 +254,23 @@ $("refreshNow").addEventListener("click", async () => {
 
 document.addEventListener("DOMContentLoaded", () => {
   localizePage();
+  $("pluginVersion").textContent = `v${chrome.runtime.getManifest().version}`;
   updateToggleCookieLabel();
   refreshAll();
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.actionLog) renderLog();
-  if (area === "local" && changes.accountId) {
+  if (area === "local" && changes.geminiLoginAlert) {
+    renderLoginAlert();
+    renderCookie();
+  }
+  if (area === "local" && (changes.accountId || changes.accountLabel)) {
     loadAccountId();
+    renderAccounts(true);
+    renderCookie();
+  }
+  if (area === "local" && changes.goLastReplacement) {
     renderAccounts(true);
     renderCookie();
   }
@@ -182,5 +290,6 @@ chrome.cookies.onChanged.addListener((info) => {
   const d = info.cookie?.domain || "";
   if ((n === COOKIE_PSID || n === COOKIE_PSIDTS) && d.includes("google.com")) {
     renderCookie();
+    renderLoginAlert();
   }
 });

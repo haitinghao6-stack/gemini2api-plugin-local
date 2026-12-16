@@ -124,9 +124,13 @@ export function createFakeChrome({ local = {}, sync = {}, jar = {}, relay = {}, 
     },
     i18n: { getMessage, getUILanguage: () => "en-US" },
     cookies: {
+      async getAllCookieStores() { return [{ id: "0", tabIds: tabList.map((tab) => tab.id) }]; },
       async get({ name }) {
         const value = jar[name];
         return value == null ? null : { name, value, domain: ".google.com" };
+      },
+      async getAll() {
+        return Object.entries(jar).map(([name, value]) => ({ name, value, domain: ".google.com", path: "/" }));
       },
       onChanged: events.cookies,
     },
@@ -155,6 +159,23 @@ export function createFakeChrome({ local = {}, sync = {}, jar = {}, relay = {}, 
     const method = (init.method || "GET").toUpperCase();
     const u = new URL(url);
     calls.fetch.push({ method, path: u.pathname, headers: { ...(init.headers || {}) }, body: init.body });
+    if (relay.go && u.pathname === "/admin/api/cookies") {
+      if (method === "GET") return json(200, { items: relay.accounts || [] });
+      if (method === "POST") {
+        const body = JSON.parse(init.body);
+        const id = Math.max(0, ...relay.accounts.map((a) => Number(a.id))) + 1;
+        relay.accounts.push({ ...body, id, status: "enabled", health: "ok" });
+        return json(200, { id });
+      }
+    }
+    const goCheck = u.pathname.match(/^\/admin\/api\/cookies\/(\d+)\/check$/);
+    if (relay.go && method === "POST" && goCheck) return json(200, { ok: true, detail: "登录态有效" });
+    const goItem = u.pathname.match(/^\/admin\/api\/cookies\/(\d+)$/);
+    if (relay.go && method === "PUT" && goItem) return json(405, { error: "method not allowed" });
+    if (relay.go && method === "DELETE" && goItem) {
+      relay.accounts = relay.accounts.filter((a) => String(a.id) !== goItem[1]);
+      return json(200, { ok: true });
+    }
     if (method === "GET" && u.pathname === "/admin/status") {
       const code = relay.statusCode || 200;
       return json(code, code === 200 ? { accounts: relay.accounts || [] } : { error: "status down" });

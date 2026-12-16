@@ -24,13 +24,52 @@
     "message": "account-0"
   },
   "accountIdTitle": {
-    "message": "本瀏覽器執行個體綁定的中轉站帳號 ID"
+    "message": "Go 版填寫帳號標籤；舊版填寫帳號 ID"
+  },
+  "accountLabelDisplay": {
+    "message": "標籤"
+  },
+  "errGoListFormat": {
+    "message": "中轉站 Cookie 清單格式不相容：缺少 items 陣列"
+  },
+  "errGoTargetMissing": {
+    "message": "中轉站沒有標籤為 $1 的帳號，請檢查綁定",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoUpdateUnsupported": {
+    "message": "中轉站尚不支援原位更新 Cookie，請部署配套的 Go 版"
+  },
+  "errGoCheckFailed": {
+    "message": "Cookie 已更新，但有效性檢測未通過，請到中轉站檢查"
+  },
+  "goBindingMissing": {
+    "message": "找不到標籤 $1；中轉站目前標籤：$2",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    }
+  },
+  "duplicateAccountLabel": {
+    "message": "標籤 $1 對應多個帳號，請先在中轉站改為唯一標籤。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
   },
   "saveAccountIdBtn": {
     "message": "綁定"
   },
   "bindHint": {
-    "message": "多帳號時：每個瀏覽器設定檔各填一個帳號 ID，勿混用。留空則依 PSID 自動比對。"
+    "message": "Go 版填寫 Cookie 池中的標籤（如 account-0）；舊版填寫帳號 ID。多帳號時每個瀏覽器設定檔綁定一個帳號。"
   },
   "pollNow": {
     "message": "立即檢查"
@@ -610,5 +649,110 @@
   },
   "placeholderApiKey": {
     "message": "sk-..."
+  },
+  "errGoReplacementUnknown": {
+    "message": "Creation result is uncertain. Repeated creation is paused. Check the relay, keep one account with this label, then bind again."
+  },
+  "errGoReplacementVerify": {
+    "message": "Replacement is incomplete (new record $1): list or label verification failed. Progress was saved.",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "errGoCandidateInvalid": {
+    "message": "New Cookie did not pass the Go session check. The original account was not deleted. Check Gemini login or relay connectivity."
+  },
+  "errGoInPlaceInvalid": {
+    "message": "新 Cookie 已寫入原帳號，但未通過 Go 登入狀態檢測；舊 Cookie 無法由擴充功能還原。請檢查 Gemini 登入狀態或中轉站出口。"
+  },
+  "loginAlertMissingTitle": {
+    "message": "未偵測到本機 Gemini 登入 Cookie"
+  },
+  "loginAlertRejectedTitle": {
+    "message": "Gemini 登入可能已退出"
+  },
+  "loginAlertAction": {
+    "message": "請確認此瀏覽器已登入 Gemini，然後點擊「強制重新整理並提交」。"
+  },
+  "loginAlertOpenGemini": {
+    "message": "開啟 Gemini"
+  },
+  "labelReenableDisabledGo": {
+    "message": "Go 版：Cookie 驗證成功後恢復已停用的綁定帳號"
+  },
+  "errGoMissingSapisid": {
+    "message": "瀏覽器缺少必填 Cookie SAPISID，未建立新帳號。"
+  },
+  "importTitle": {
+    "message": "匯入 cookies 為新的 Go 帳號"
+  },
+  "importHint": {
+    "message": "新增一筆帳號，標籤必填且不可與既有帳號重複。重複時將阻止匯入，不覆寫 cookies。更新既有帳號請綁定其標籤後使用「強制重新整理提交」。可讀取瀏覽器或貼上完整 Cookie 標頭值／JSON，帳號序號為 0–9。儲存成功不代表登入檢測通過。"
+  },
+  "importLabel": {
+    "message": "標籤（必填，不可重複）"
+  },
+  "importNote": {
+    "message": "備註（可留空）"
+  },
+  "importAuthuser": {
+    "message": "帳號序號（0–9）"
+  },
+  "importCookie": {
+    "message": "完整 cookies（登入憑證，請勿分享）"
+  },
+  "importCollect": {
+    "message": "讀取瀏覽器 cookies"
+  },
+  "importSubmit": {
+    "message": "匯入為新帳號"
+  },
+  "importReset": {
+    "message": "處理結果不明的匯入"
+  },
+  "importResetConfirm": {
+    "message": "請先到 Go 面板核對上次匯入的標籤、帳號序號和 ID。解除鎖定不會重試或刪除資料；若上次已成功，再次提交會新增重複帳號。是否已核對結果？"
+  },
+  "importResetDone": {
+    "message": "已解除匯入鎖，未重新提交。"
+  },
+  "importInvalid": {
+    "message": "請填寫非空 cookies，並輸入 0 到 9 的整數帳號序號。"
+  },
+  "importUncertain": {
+    "message": "此次匯入結果不明，或上次匯入尚未處理。不會自動重試。新帳號可能已建立，請先到 Go 面板核對，再處理匯入鎖。"
+  },
+  "importGoOnly": {
+    "message": "此功能需要 Go 版 Cookie API。"
+  },
+  "importProbeFail": {
+    "message": "無法讀取 Go 帳號清單，尚未傳送匯入。"
+  },
+  "importRejected": {
+    "message": "匯入遭拒（HTTP $1），請檢查 cookies 和權限後再試。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importSuccess": {
+    "message": "已儲存為新帳號 #$1，尚未檢測登入；既有帳號及綁定均保留。",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "importCollected": {
+    "message": "已依帳號路徑讀取瀏覽器 cookies，請核對後匯入。未納入分區 cookies；如需與某次請求完全一致，請貼上擷取的完整 Cookie 請求標頭值。"
+  },
+  "importLabelRequired": {
+    "message": "請填寫帳號標籤，不可只包含空白。"
+  },
+  "importLabelDuplicate": {
+    "message": "標籤已存在，無法匯入新帳號。不會覆寫 cookies；請更換標籤，或綁定既有帳號後更新。"
   }
 }

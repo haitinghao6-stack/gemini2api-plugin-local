@@ -44,17 +44,28 @@
     .bind-hint { padding: 0 16px 10px; font-size: 11px; color: #8a8f99; line-height: 1.4; }
     .bind-msg { padding: 0 16px 8px; font-size: 11px; }
     .bind-msg.ok { color: #188038; } .bind-msg.err { color: #d93025; }
+    #importPanel input, #importPanel textarea { display:block; width:100%; box-sizing:border-box; margin:4px 0 10px; padding:8px; border:1px solid #dadce0; border-radius:6px; }
+    #importPanel label { font-size:12px; }
+    .login-alert { padding: 12px 16px; background: #fce8e6; border-bottom: 1px solid #f5b9b3; color: #9f241b; font-size: 12px; line-height: 1.5; }
+    .login-alert strong { display: block; font-size: 13px; }
+    .login-alert a { color: #9f241b; font-weight: 600; }
   </style>
 </head>
 <body>
   <header>
     <h1 data-i18n="popupTitle"></h1>
+    <span id="pluginVersion" style="font-size:11px;color:#8a8f99;margin-right:8px"></span>
     <a id="openOptions" data-i18n="openOptions"></a>
   </header>
+  <div id="loginAlert" class="login-alert" role="alert" hidden>
+    <strong id="loginAlertTitle"></strong>
+    <span data-i18n="loginAlertAction"></span>
+    <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" data-i18n="loginAlertOpenGemini"></a>
+  </div>
   <div class="bind-box">
     <div class="bind-box-head" data-i18n="bindBoxHead"></div>
     <div class="bind-row">
-      <input id="accountId" type="text" data-i18n-placeholder="accountIdPlaceholder" data-i18n-title="accountIdTitle" />
+      <input id="accountLabel" type="text" data-i18n-placeholder="accountIdPlaceholder" data-i18n-title="accountIdTitle" />
       <button id="saveAccountId" type="button" data-i18n="saveAccountIdBtn"></button>
     </div>
     <div class="bind-hint" data-i18n="bindHint"></div>
@@ -67,6 +78,24 @@
       <button class="ghost" id="refreshNow" data-i18n="refreshNow"></button>
     </div>
   </div>
+  <details class="section" id="importPanel">
+    <summary data-i18n="importTitle"></summary>
+    <p data-i18n="importHint" style="font-size:12px;line-height:1.5"></p>
+    <label for="importLabel" data-i18n="importLabel"></label>
+    <input id="importLabel" type="text" required aria-required="true" />
+    <label for="importNote" data-i18n="importNote"></label>
+    <input id="importNote" type="text" />
+    <label for="importAuthuser" data-i18n="importAuthuser"></label>
+    <input id="importAuthuser" type="number" min="0" max="9" step="1" value="0" />
+    <label for="importCookie" data-i18n="importCookie"></label>
+    <textarea id="importCookie" rows="5" autocomplete="off" spellcheck="false"></textarea>
+    <div class="btns">
+      <button id="collectImport" class="ghost" data-i18n="importCollect"></button>
+      <button id="submitImport" class="primary" data-i18n="importSubmit"></button>
+    </div>
+    <p id="importResult" role="status" aria-live="polite" style="font-size:12px;overflow-wrap:anywhere"></p>
+    <button id="resetImport" class="ghost" data-i18n="importReset"></button>
+  </details>
   <div class="cookie-box">
     <div class="cookie-box-head">
       <span data-i18n="cookieBoxTitle"></span>
